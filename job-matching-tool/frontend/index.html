@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobMatch — Find Your Perfect Job</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+<!-- ═══════════════════════════════════ HEADER ═══════════════════════════════════ -->
+<header class="header">
+  <div class="container header-inner">
+    <div class="logo">
+      <span class="logo-icon">⚡</span>
+      <span class="logo-text">JobMatch</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#how-it-works">How it works</a>
+      <a href="#upload-section" class="btn btn-primary btn-sm">Get Matched</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════ HERO ════════════════════════════════════ -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-badge">AI-Powered Job Matching</div>
+    <h1 class="hero-title">
+      Get hired faster with<br/>
+      <span class="gradient-text">your perfect job match</span>
+    </h1>
+    <p class="hero-subtitle">
+      Upload your resume and instantly see only the jobs you're qualified for —<br/>
+      ranked by how well they match your skills. Apply in under 60 seconds.
+    </p>
+    <div class="hero-stats">
+      <div class="stat"><strong>25+</strong><span>Live Jobs</span></div>
+      <div class="stat-divider"></div>
+      <div class="stat"><strong>60s</strong><span>To Apply</span></div>
+      <div class="stat-divider"></div>
+      <div class="stat"><strong>100%</strong><span>Relevant Results</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════ HOW IT WORKS ════════════════════════════════ -->
+<section class="how-it-works" id="how-it-works">
+  <div class="container">
+    <h2 class="section-title">How it works</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="step-number">1</div>
+        <div class="step-icon">📄</div>
+        <h3>Upload Resume</h3>
+        <p>Drop your PDF, DOCX, or paste your resume text. We parse it instantly.</p>
+      </div>
+      <div class="step-arrow">→</div>
+      <div class="step">
+        <div class="step-number">2</div>
+        <div class="step-icon">🔍</div>
+        <h3>Smart Matching</h3>
+        <p>Our engine scans your skills and ranks jobs by relevance — no noise.</p>
+      </div>
+      <div class="step-arrow">→</div>
+      <div class="step">
+        <div class="step-number">3</div>
+        <div class="step-icon">🚀</div>
+        <h3>Apply Instantly</h3>
+        <p>One-click apply with a pre-filled form. Done in under a minute.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════ UPLOAD SECTION ══════════════════════════════ -->
+<section class="upload-section" id="upload-section">
+  <div class="container">
+    <div class="upload-card">
+      <h2>Upload Your Resume</h2>
+      <p class="upload-subtitle">We'll instantly find the best jobs for you</p>
+
+      <!-- Tab toggle -->
+      <div class="tab-group">
+        <button class="tab active" onclick="switchTab('upload')">Upload File</button>
+        <button class="tab" onclick="switchTab('paste')">Paste Text</button>
+      </div>
+
+      <!-- File upload tab -->
+      <div id="tab-upload" class="tab-content active">
+        <div class="dropzone" id="dropzone"
+             ondragover="handleDragOver(event)"
+             ondragleave="handleDragLeave(event)"
+             ondrop="handleDrop(event)"
+             onclick="document.getElementById('file-input').click()">
+          <div class="dropzone-icon">📎</div>
+          <p class="dropzone-text">Drag & drop your resume here</p>
+          <p class="dropzone-hint">or click to browse · PDF, DOCX, TXT · Max 10MB</p>
+          <input type="file" id="file-input" accept=".pdf,.docx,.txt" style="display:none" onchange="handleFileSelect(event)" />
+        </div>
+        <div id="file-selected" class="file-selected hidden"></div>
+        <button class="btn btn-primary btn-full" id="upload-btn" onclick="submitUpload()" disabled>
+          Find My Jobs
+        </button>
+      </div>
+
+      <!-- Paste text tab -->
+      <div id="tab-paste" class="tab-content">
+        <textarea
+          id="resume-text"
+          class="resume-textarea"
+          placeholder="Paste your resume text here...&#10;&#10;Include your skills, experience, and education for the best matches."
+          oninput="handleTextInput()"
+        ></textarea>
+        <div id="text-char-count" class="char-count">0 characters</div>
+        <button class="btn btn-primary btn-full" id="paste-btn" onclick="submitText()" disabled>
+          Find My Jobs
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════ LOADING STATE ═══════════════════════════════ -->
+<div id="loading" class="loading hidden">
+  <div class="loading-card">
+    <div class="spinner"></div>
+    <p class="loading-text">Analyzing your resume...</p>
+    <div class="loading-steps">
+      <div class="loading-step active" id="step-parse">Parsing resume</div>
+      <div class="loading-step" id="step-skills">Extracting skills</div>
+      <div class="loading-step" id="step-match">Matching jobs</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ RESULTS SECTION ═════════════════════════════ -->
+<section id="results-section" class="results-section hidden">
+  <div class="container">
+
+    <!-- Resume summary -->
+    <div class="resume-summary" id="resume-summary"></div>
+
+    <!-- Results header -->
+    <div class="results-header">
+      <div>
+        <h2 id="results-title">Your Job Matches</h2>
+        <p id="results-subtitle" class="results-subtitle"></p>
+      </div>
+      <div class="results-controls">
+        <select id="sort-select" onchange="sortJobs()" class="select-input">
+          <option value="score">Best Match</option>
+          <option value="salary">Salary</option>
+          <option value="recent">Most Recent</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Skill recommendations -->
+    <div id="skill-recommendations" class="skill-recs hidden"></div>
+
+    <!-- Jobs grid -->
+    <div class="jobs-grid" id="jobs-grid"></div>
+
+    <!-- Reset button -->
+    <div class="reset-container">
+      <button class="btn btn-secondary" onclick="resetSearch()">Search Again with New Resume</button>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════ APPLICATION MODAL ═══════════════════════════ -->
+<div id="apply-modal" class="modal hidden" onclick="closeModalOnBackdrop(event)">
+  <div class="modal-card">
+    <button class="modal-close" onclick="closeModal()">×</button>
+
+    <div class="modal-header">
+      <h2 id="modal-job-title">Apply for Job</h2>
+      <p id="modal-company" class="modal-company"></p>
+    </div>
+
+    <div class="modal-match-badge" id="modal-match-badge"></div>
+
+    <form id="apply-form" onsubmit="submitApplication(event)">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="app-name">Full Name *</label>
+          <input type="text" id="app-name" placeholder="Jane Smith" required />
+        </div>
+        <div class="form-group">
+          <label for="app-email">Email *</label>
+          <input type="email" id="app-email" placeholder="jane@example.com" required />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="app-phone">Phone</label>
+          <input type="tel" id="app-phone" placeholder="+1 (555) 000-0000" />
+        </div>
+        <div class="form-group">
+          <label for="app-linkedin">LinkedIn URL</label>
+          <input type="url" id="app-linkedin" placeholder="linkedin.com/in/yourname" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="app-cover">Cover Letter <span class="optional">(optional)</span></label>
+        <textarea id="app-cover" rows="4" placeholder="Tell them why you're a great fit..."></textarea>
+      </div>
+
+      <input type="hidden" id="app-job-id" />
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-apply">
+          Submit Application
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ SUCCESS TOAST ═══════════════════════════ -->
+<div id="toast" class="toast hidden"></div>
+
+<!-- ═══════════════════════════════════ FOOTER ══════════════════════════════════ -->
+<footer class="footer">
+  <div class="container">
+    <div class="footer-inner">
+      <div class="logo">
+        <span class="logo-icon">⚡</span>
+        <span class="logo-text">JobMatch</span>
+      </div>
+      <p class="footer-tagline">Find the right job. Fast.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
