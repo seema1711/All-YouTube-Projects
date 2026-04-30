@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Instagram Ad Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 360px;
+      min-height: 200px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #fafafa;
+      color: #1a1a1a;
+    }
+
+    /* ── header ── */
+    .header {
+      background: linear-gradient(135deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);
+      padding: 14px 16px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #fff;
+    }
+    .header-icon { font-size: 26px; line-height: 1; }
+    .header-text h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .header-text p  { font-size: 11px; opacity: .8; margin-top: 1px; }
+    .header-count {
+      margin-left: auto;
+      text-align: right;
+    }
+    .header-count .big {
+      font-size: 28px;
+      font-weight: 900;
+      line-height: 1;
+    }
+    .header-count small { font-size: 10px; opacity: .8; }
+
+    /* ── stats row ── */
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 1px;
+      background: #e5e7eb;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .stat {
+      background: #fff;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .stat .val {
+      font-size: 22px;
+      font-weight: 900;
+      color: #1a1a1a;
+      line-height: 1;
+    }
+    .stat label {
+      display: block;
+      font-size: 10px;
+      color: #6b7280;
+      margin-top: 3px;
+    }
+
+    /* ── section title ── */
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #6b7280;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      padding: 10px 14px 6px;
+    }
+
+    /* ── 7-day bar chart ── */
+    .chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      padding: 0 14px 10px;
+      height: 80px;
+    }
+    .bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      height: 100%;
+    }
+    .bar-wrap {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: flex-end;
+      background: #f3f4f6;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      width: 100%;
+      background: linear-gradient(to top, #dc2743, #f09433);
+      border-radius: 4px;
+      min-height: 0;
+      transition: height .3s ease;
+    }
+    .bar-day {
+      font-size: 9px;
+      color: #9ca3af;
+      font-weight: 600;
+    }
+    .bar-count {
+      font-size: 9px;
+      font-weight: 700;
+      color: #dc2743;
+    }
+
+    /* ── recent list ── */
+    .recent-list {
+      padding: 0 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .ad-item {
+      background: #fff;
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid #f0f0f0;
+    }
+    .ad-item .icon { font-size: 18px; flex-shrink: 0; }
+    .ad-item .info { flex: 1; min-width: 0; }
+    .ad-item .name {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ad-item .meta {
+      font-size: 10px;
+      color: #9ca3af;
+      margin-top: 1px;
+    }
+    .ad-item .cta-pill {
+      font-size: 9px;
+      background: #fce7f3;
+      color: #be185d;
+      padding: 2px 6px;
+      border-radius: 99px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    /* ── empty state ── */
+    .empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: #9ca3af;
+    }
+    .empty .emoji { font-size: 36px; margin-bottom: 8px; }
+    .empty p { font-size: 13px; font-weight: 600; color: #6b7280; }
+    .empty small { font-size: 11px; display: block; margin-top: 4px; line-height: 1.5; }
+
+    /* ── footer ── */
+    .footer {
+      border-top: 1px solid #f0f0f0;
+      padding: 8px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #fff;
+      margin-top: 10px;
+    }
+    .footer span { font-size: 10px; color: #9ca3af; }
+    .clear-btn {
+      font-size: 10px;
+      color: #d1d5db;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .clear-btn:hover { color: #ef4444; }
+  </style>
+</head>
+<body>
+
+  <!-- header -->
+  <div class="header">
+    <div class="header-icon">📱</div>
+    <div class="header-text">
+      <h1>Ad Tracker</h1>
+      <p>Instagram distraction log</p>
+    </div>
+    <div class="header-count">
+      <div class="big" id="total">0</div>
+      <small>total clicks</small>
+    </div>
+  </div>
+
+  <!-- stats -->
+  <div class="stats">
+    <div class="stat"><div class="val" id="today">0</div><label>Today</label></div>
+    <div class="stat"><div class="val" id="week">0</div><label>This Week</label></div>
+    <div class="stat"><div class="val" id="month">0</div><label>This Month</label></div>
+  </div>
+
+  <!-- chart -->
+  <div class="section-title">Last 7 Days</div>
+  <div class="chart" id="chart"></div>
+
+  <!-- recent -->
+  <div class="section-title">Recent Clicks</div>
+  <div class="recent-list" id="recent"></div>
+
+  <!-- footer -->
+  <div class="footer">
+    <span id="top-advertiser"></span>
+    <button class="clear-btn" id="clear-btn">Clear all data</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
