@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instagram Ad Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fafafa; }
+    .ig-gradient { background: linear-gradient(45deg,#f09433,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888); }
+    .ig-text { background: linear-gradient(45deg,#f09433,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .no-scroll { overflow: hidden; }
+    ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-thumb { background:#e5e7eb; border-radius:4px; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+/* ── constants ── */
+const CATEGORIES = [
+  { name:'Fashion',       icon:'👗', color:'#E1306C', avg:50  },
+  { name:'Tech',          icon:'💻', color:'#405DE6', avg:120 },
+  { name:'Food & Drink',  icon:'🍔', color:'#FCAF45', avg:25  },
+  { name:'Beauty',        icon:'💄', color:'#F56040', avg:45  },
+  { name:'Fitness',       icon:'💪', color:'#58B368', avg:65  },
+  { name:'Home & Garden', icon:'🏡', color:'#8a5cf6', avg:90  },
+  { name:'Travel',        icon:'✈️', color:'#06b6d4', avg:220 },
+  { name:'Entertainment', icon:'🎬', color:'#F77737', avg:35  },
+  { name:'Other',         icon:'📦', color:'#9ca3af', avg:50  },
+];
+
+const STORAGE_KEY = 'ig_ad_tracker_v1';
+
+/* ── helpers ── */
+function load()    { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); } catch { return []; } }
+function save(ads) { localStorage.setItem(STORAGE_KEY, JSON.stringify(ads)); }
+function uid()     { return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+
+function timeAgo(iso) {
+  const m = Math.floor((Date.now()-new Date(iso))/60000);
+  if (m<1) return 'just now';
+  if (m<60) return `${m}m ago`;
+  const h=Math.floor(m/60); if (h<24) return `${h}h ago`;
+  const d=Math.floor(h/24); return d===1?'yesterday':`${d}d ago`;
+}
+function dayStart(d)  { const x=new Date(d); x.setHours(0,0,0,0); return x.getTime(); }
+function weekStart(d) {
+  const x=new Date(d); x.setHours(0,0,0,0);
+  x.setDate(x.getDate()-x.getDay()); return x.getTime();
+}
+function cat(name)    { return CATEGORIES.find(c=>c.name===name)||CATEGORIES[CATEGORIES.length-1]; }
+
+/* ── ImpulsePicker ── */
+function ImpulsePicker({ value, onChange }) {
+  return (
+    <div className="flex gap-1 mt-1">
+      {[1,2,3,4,5].map(n=>(
+        <button key={n} type="button" onClick={()=>onChange(n)}
+          className={`text-2xl transition-all select-none ${n<=value?'scale-110 opacity-100':'opacity-25 hover:opacity-50'}`}>
+          🔥
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ── LogForm ── */
+function LogForm({ onSubmit, onClose }) {
+  const [form, setForm] = useState({ productName:'', category:'', impulse:3, purchased:'no', notes:'' });
+  const set = (k,v) => setForm(f=>({...f,[k]:v}));
+
+  function submit(e) {
+    e.preventDefault();
+    if (!form.category) { alert('Please pick a category!'); return; }
+    onSubmit(form);
+  }
+
+  const impulseLabel = ['','Just curious','Mildly interested','Noticeably tempted','Strongly tempted','Must have it! 😤'][form.impulse];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-sm" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="bg-white w-full max-w-lg mx-auto rounded-t-3xl shadow-2xl max-h-[92vh] overflow-y-auto">
+        {/* drag handle */}
+        <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 bg-gray-200 rounded-full"/></div>
+
+        <div className="px-6 pb-8 pt-2">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-lg font-bold text-gray-900">😵 Log an Ad Click</h2>
+            <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 text-xl leading-none">&times;</button>
+          </div>
+
+          <form onSubmit={submit} className="space-y-5">
+
+            {/* product name */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">What was the ad for? <span className="font-normal text-gray-400">(optional)</span></label>
+              <input type="text" placeholder="e.g. Nike Air Max, some gadget…"
+                value={form.productName} onChange={e=>set('productName',e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300"/>
+            </div>
+
+            {/* category */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Category <span className="text-pink-500">*</span></label>
+              <div className="grid grid-cols-3 gap-2">
+                {CATEGORIES.map(c=>(
+                  <button key={c.name} type="button" onClick={()=>set('category',c.name)}
+                    className={`flex flex-col items-center gap-0.5 py-2 px-1 rounded-xl border text-xs font-medium transition-all ${
+                      form.category===c.name
+                        ?'border-transparent text-white scale-105 shadow-md'
+                        :'border-gray-200 text-gray-600 hover:border-gray-300 bg-white'}`}
+                    style={form.category===c.name?{background:c.color}:{}}>
+                    <span className="text-xl">{c.icon}</span>{c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* impulse */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">How badly did you want it?</label>
+              <ImpulsePicker value={form.impulse} onChange={v=>set('impulse',v)}/>
+              <p className="text-xs text-gray-400 mt-1">{impulseLabel}</p>
+            </div>
+
+            {/* purchased */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Did you buy it?</label>
+              <div className="flex gap-2">
+                {[
+                  {v:'no',      label:'✋ Resisted',  on:'bg-green-100 border-green-400 text-green-700'},
+                  {v:'tempted', label:'🤔 Tempted',   on:'bg-yellow-100 border-yellow-400 text-yellow-700'},
+                  {v:'yes',     label:'💸 Bought It', on:'bg-red-100 border-red-400 text-red-700'},
+                ].map(o=>(
+                  <button key={o.v} type="button" onClick={()=>set('purchased',o.v)}
+                    className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-all ${
+                      form.purchased===o.v ? o.on : 'border-gray-200 text-gray-500 bg-white hover:border-gray-300'}`}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* notes */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Notes <span className="font-normal text-gray-400">(optional)</span></label>
+              <textarea rows={2} placeholder="What made you click? How did you feel?"
+                value={form.notes} onChange={e=>set('notes',e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300 resize-none"/>
+            </div>
+
+            <button type="submit"
+              className="w-full ig-gradient text-white font-bold py-3.5 rounded-2xl text-base hover:opacity-90 active:scale-95 transition-all shadow-md">
+              Log This Click 📝
+            </button>
+
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── AdCard ── */
+function AdCard({ ad, onDelete }) {
+  const c = cat(ad.category);
+  const pBadge = {
+    no:      'bg-green-100 text-green-700',
+    tempted: 'bg-yellow-100 text-yellow-700',
+    yes:     'bg-red-100 text-red-700',
+  }[ad.purchased];
+  const pLabel = { no:'✋ Resisted', tempted:'🤔 Tempted', yes:'💸 Bought' }[ad.purchased];
+
+  return (
+    <div className="bg-white rounded-2xl p-4 shadow-sm">
+      <div className="flex items-start gap-3">
+        <div className="text-2xl mt-0.5">{c.icon}</div>
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-gray-800 text-sm truncate">{ad.productName||'Unnamed Ad'}</p>
+          <div className="flex flex-wrap gap-1.5 mt-1">
+            <span className="text-xs px-2 py-0.5 rounded-full text-white font-medium" style={{background:c.color}}>{c.name}</span>
+            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${pBadge}`}>{pLabel}</span>
+          </div>
+          <div className="flex items-center gap-3 mt-2">
+            <span className="text-sm leading-none">{'🔥'.repeat(ad.impulse||1)}</span>
+            <span className="text-xs text-gray-400">{timeAgo(ad.timestamp)}</span>
+          </div>
+          {ad.notes && <p className="text-xs text-gray-500 italic mt-2">"{ad.notes}"</p>}
+        </div>
+        <button onClick={()=>onDelete(ad.id)} title="Delete"
+          className="text-gray-300 hover:text-red-400 transition text-2xl leading-none mt-0.5 shrink-0">&times;</button>
+      </div>
+    </div>
+  );
+}
+
+/* ── History ── */
+function History({ ads, onDelete }) {
+  const [filter, setFilter] = useState('all');
+  const usedCats = [...new Set(ads.map(a=>a.category))];
+  const shown = filter==='all' ? ads : ads.filter(a=>a.category===filter);
+
+  return (
+    <div className="space-y-4">
+      {usedCats.length>1 && (
+        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+          <button onClick={()=>setFilter('all')}
+            className={`shrink-0 text-xs px-3 py-1.5 rounded-full font-medium transition ${filter==='all'?'bg-gray-900 text-white':'bg-white border border-gray-200 text-gray-600'}`}>
+            All ({ads.length})
+          </button>
+          {usedCats.map(name=>{
+            const c=cat(name);
+            return (
+              <button key={name} onClick={()=>setFilter(name)}
+                className={`shrink-0 text-xs px-3 py-1.5 rounded-full font-medium transition ${filter===name?'text-white':'bg-white border border-gray-200 text-gray-600'}`}
+                style={filter===name?{background:c.color}:{}}>
+                {c.icon} {name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {shown.length===0 ? (
+        <div className="bg-white rounded-2xl p-10 text-center text-gray-400">
+          <p className="text-4xl mb-3">📭</p>
+          <p className="font-medium">{ads.length===0?'No clicks logged yet':'Nothing in this category'}</p>
+          {ads.length===0 && <p className="text-sm mt-1 text-gray-400">Hit the button below next time Instagram gets you!</p>}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {shown.map(ad=><AdCard key={ad.id} ad={ad} onDelete={onDelete}/>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── Dashboard ── */
+function Dashboard({ ads }) {
+  const barRef = useRef(null);  const donutRef = useRef(null);
+  const barChart = useRef(null); const donutChart = useRef(null);
+
+  const today    = dayStart(new Date());
+  const thisWeek = weekStart(new Date());
+
+  const todayCount = ads.filter(a=>new Date(a.timestamp)>=today).length;
+  const weekCount  = ads.filter(a=>new Date(a.timestamp)>=thisWeek).length;
+  const avgImpulse = ads.length ? ads.reduce((s,a)=>s+(a.impulse||1),0)/ads.length : 0;
+  const score      = Math.round(avgImpulse*20);
+
+  /* category counts */
+  const catMap = {};
+  ads.forEach(a=>{ catMap[a.category]=(catMap[a.category]||0)+1; });
+
+  /* last 7 days */
+  const days7 = Array.from({length:7},(_,i)=>{
+    const d=new Date(); d.setDate(d.getDate()-(6-i)); d.setHours(0,0,0,0); return d;
+  });
+  const counts7  = days7.map(d=>{ const s=d.getTime(); return ads.filter(a=>{const t=new Date(a.timestamp).getTime();return t>=s&&t<s+86400000;}).length; });
+  const labels7  = days7.map(d=>d.toLocaleDateString('en',{weekday:'short'}));
+
+  /* potential spend */
+  const riskSpend = ads
+    .filter(a=>a.purchased!=='no')
+    .reduce((s,a)=>{ const c=cat(a.category); return s+(c.avg*(a.impulse/5)); },0);
+
+  /* top category */
+  const topEntry = Object.entries(catMap).sort((a,b)=>b[1]-a[1])[0];
+  const topCat   = topEntry ? cat(topEntry[0]) : null;
+
+  /* bar chart */
+  useEffect(()=>{
+    if (!barRef.current) return;
+    barChart.current?.destroy();
+    barChart.current = new Chart(barRef.current,{
+      type:'bar',
+      data:{ labels:labels7, datasets:[{ label:'Clicks', data:counts7, backgroundColor:'rgba(236,72,153,0.75)', borderRadius:8, borderSkipped:false }]},
+      options:{ plugins:{legend:{display:false}}, scales:{ y:{beginAtZero:true,ticks:{stepSize:1},grid:{color:'#f3f4f6'}}, x:{grid:{display:false}} } }
+    });
+    return ()=>barChart.current?.destroy();
+  },[JSON.stringify(counts7)]);
+
+  /* donut chart */
+  useEffect(()=>{
+    if (!donutRef.current) return;
+    donutChart.current?.destroy();
+    const labels = Object.keys(catMap);
+    if (!labels.length) return;
+    donutChart.current = new Chart(donutRef.current,{
+      type:'doughnut',
+      data:{
+        labels,
+        datasets:[{ data:labels.map(l=>catMap[l]), backgroundColor:labels.map(l=>cat(l).color), borderWidth:2, borderColor:'#fff' }]
+      },
+      options:{ cutout:'65%', plugins:{legend:{position:'bottom',labels:{font:{size:11},padding:8}}} }
+    });
+    return ()=>donutChart.current?.destroy();
+  },[JSON.stringify(catMap)]);
+
+  const scoreColor = score<30?'text-green-500':score<60?'text-yellow-500':'text-red-500';
+  const scoreLabel = score===0?'No data yet — start tracking!':score<30?'Low — you\'re pretty disciplined!':score<60?'Moderate — ads are getting to you':score<80?'High — you\'re very susceptible!':'Danger zone 🔥';
+
+  return (
+    <div className="space-y-4">
+
+      {/* stats row */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label:'Today',     value:todayCount },
+          { label:'This Week', value:weekCount  },
+          { label:'All Time',  value:ads.length },
+        ].map(s=>(
+          <div key={s.label} className="bg-white rounded-2xl p-3 shadow-sm text-center">
+            <div className="text-2xl font-black text-gray-900">{s.value}</div>
+            <div className="text-xs text-gray-500 mt-0.5">{s.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* distraction score banner */}
+      <div className="ig-gradient rounded-2xl p-5 text-white shadow-lg">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium opacity-80 mb-1">Distraction Score</p>
+            <div className="flex items-end gap-1">
+              <span className="text-6xl font-black leading-none">{score}</span>
+              <span className="text-2xl font-bold mb-1">/100</span>
+            </div>
+            <p className="text-sm opacity-80 mt-2">{scoreLabel}</p>
+          </div>
+          <div className="text-7xl opacity-20 select-none">🎯</div>
+        </div>
+        {ads.length>0 && (
+          <div className="flex gap-5 mt-4 pt-4 border-t border-white/20 text-sm">
+            <div><span className="opacity-70">Avg impulse </span><span className="font-bold">{avgImpulse.toFixed(1)} 🔥</span></div>
+            <div><span className="opacity-70">Bought/Tempted </span><span className="font-bold">{ads.filter(a=>a.purchased!=='no').length}</span></div>
+          </div>
+        )}
+      </div>
+
+      {/* money at risk */}
+      {riskSpend>0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-3">
+          <div className="text-3xl">💸</div>
+          <div>
+            <p className="text-xs text-amber-700 font-semibold">Estimated Money at Risk</p>
+            <p className="text-2xl font-black text-amber-800">${Math.round(riskSpend)}</p>
+            <p className="text-xs text-amber-600">Based on avg category prices × impulse level</p>
+          </div>
+        </div>
+      )}
+
+      {/* charts */}
+      {ads.length>0 ? (
+        <>
+          <div className="bg-white rounded-2xl p-4 shadow-sm">
+            <p className="text-sm font-semibold text-gray-700 mb-3">Last 7 Days</p>
+            <canvas ref={barRef} height="130"/>
+          </div>
+
+          {Object.keys(catMap).length>0 && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm">
+              <p className="text-sm font-semibold text-gray-700 mb-3">By Category</p>
+              <canvas ref={donutRef} height="200"/>
+            </div>
+          )}
+
+          {topCat && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl" style={{background:topCat.color+'22'}}>
+                {topCat.icon}
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Most clicked category</p>
+                <p className="font-bold text-gray-800">{topCat.name}</p>
+                <p className="text-xs text-gray-400">{topEntry[1]} time{topEntry[1]!==1?'s':''}</p>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="bg-white rounded-2xl p-10 text-center text-gray-400 shadow-sm">
+          <p className="text-5xl mb-4">📊</p>
+          <p className="font-semibold text-gray-600">No data yet</p>
+          <p className="text-sm mt-1">Tap the button below every time Instagram tricks you into clicking an ad!</p>
+        </div>
+      )}
+
+      {/* tip */}
+      <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4 text-sm text-blue-700">
+        <p className="font-semibold mb-1">💡 Awareness tip</p>
+        Instagram shows you ads based on your browsing & interaction history. The more you engage, the more targeted — and tempting — they become. Awareness is your first line of defense!
+      </div>
+
+    </div>
+  );
+}
+
+/* ── App ── */
+function App() {
+  const [ads, setAds]           = useState(load);
+  const [tab, setTab]           = useState('dashboard');
+  const [showForm, setShowForm] = useState(false);
+  const [toast, setToast]       = useState('');
+
+  useEffect(()=>{ save(ads); },[ads]);
+
+  function addAd(form) {
+    setAds(prev=>[{ id:uid(), timestamp:new Date().toISOString(), ...form }, ...prev]);
+    setShowForm(false);
+    const msg = form.purchased==='yes' ? '💸 Logged — next time you\'ve got this!' : form.purchased==='tempted' ? '🤔 Tempted but resisted? Respect!' : '✅ Logged! Stay strong out there.';
+    setToast(msg);
+    setTimeout(()=>setToast(''),3500);
+  }
+
+  function deleteAd(id) {
+    if (confirm('Delete this entry?')) setAds(prev=>prev.filter(a=>a.id!==id));
+  }
+
+  function clearAll() {
+    if (confirm('Delete ALL tracked data? This cannot be undone.')) setAds([]);
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+
+      {/* header */}
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-40 shadow-sm">
+        <div className="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 ig-gradient rounded-xl flex items-center justify-center text-white text-lg shadow">📱</div>
+            <div>
+              <h1 className="font-black text-gray-900 text-sm leading-tight">Ad Click Tracker</h1>
+              <p className="text-xs text-gray-400">Instagram distraction log</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-2xl font-black ig-text leading-none">{ads.length}</div>
+            <div className="text-xs text-gray-400">total clicks</div>
+          </div>
+        </div>
+        {/* tabs */}
+        <div className="max-w-lg mx-auto flex">
+          {[['dashboard','📊 Dashboard'],['history','📜 History']].map(([t,label])=>(
+            <button key={t} onClick={()=>setTab(t)}
+              className={`flex-1 py-2.5 text-sm font-semibold transition-colors border-b-2 ${
+                tab===t?'text-pink-600 border-pink-500':'text-gray-400 border-transparent hover:text-gray-600'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {/* toast */}
+      {toast && (
+        <div className="fixed top-20 left-0 right-0 flex justify-center z-50 pointer-events-none">
+          <div className="bg-gray-900 text-white text-sm font-medium px-4 py-2.5 rounded-full shadow-xl animate-bounce">
+            {toast}
+          </div>
+        </div>
+      )}
+
+      {/* content */}
+      <main className="max-w-lg mx-auto px-4 pt-4 pb-32">
+        {tab==='dashboard'
+          ? <Dashboard ads={ads}/>
+          : <History ads={ads} onDelete={deleteAd}/>
+        }
+
+        {/* clear all */}
+        {ads.length>0 && (
+          <div className="mt-6 text-center">
+            <button onClick={clearAll} className="text-xs text-gray-300 hover:text-red-400 transition">Clear all data</button>
+          </div>
+        )}
+      </main>
+
+      {/* FAB */}
+      <div className="fixed bottom-6 inset-x-0 flex justify-center z-40">
+        <button onClick={()=>setShowForm(true)}
+          className="ig-gradient text-white font-bold py-4 px-7 rounded-full shadow-2xl text-base active:scale-95 transition-transform flex items-center gap-2">
+          <span className="text-xl">😵</span> I Clicked an Ad!
+        </button>
+      </div>
+
+      {/* modal */}
+      {showForm && <LogForm onSubmit={addAd} onClose={()=>setShowForm(false)}/>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
